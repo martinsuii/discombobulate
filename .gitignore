@@ -1,0 +1,18 @@
+# build output
+/discombobulate
+*.o
+*.a
+*.so
+
+# scratch space used while testing
+.t/
+testtmp/
+
+# backups the tool itself writes
+*.bak
+*.bak.[0-9]*
+
+# editors and OS noise
+.DS_Store
+*.swp
+*~
