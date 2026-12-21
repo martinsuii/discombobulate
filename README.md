@@ -77,6 +77,7 @@ Needs a C++17 compiler. No dependencies beyond the standard library.
 | `--dry-run` | report only, write nothing |
 | `--fun` | don't corrupt — drug the pixels instead (see below) |
 | `-y, --force` | skip both prompts |
+| `-f` | no backup and no prompts (same as `--no-backup -y`) |
 | `-h, --help` | usage |
 
 ## What it actually does
@@ -99,11 +100,14 @@ case the second prompt asks you to type `destroy` instead of `yes`.
 ## Drug mode (`--fun`)
 
 `--fun` is the non-destructive joke: instead of shredding bytes it decodes the
-image, drags it through a pile of psychedelic filters, and writes it back in the
-original format with the original dimensions.
+image, animation or video, drags every frame through a pile of psychedelic
+filters, and writes it back in the original format with the original dimensions
+(and, for video, the original audio track).
 
 ```sh
 ./discombobulate --fun holiday.jpg
+./discombobulate --fun holiday.gif          # animated GIFs keep their timing/loop
+./discombobulate --fun holiday.mp4          # video goes through the same filters
 ```
 
 It picks one geometry effect (swirl, ripple, fisheye, kaleidoscope,
@@ -112,14 +116,23 @@ channel-split, noise, posterize, solarize), one or two more at random, then
 pushes the saturation. The effects used are printed before the prompts. `--seed`
 makes a result reproducible; `--dry-run` lists the effects without writing.
 
-Supported input: PNG, JPEG, WebP and 24/32-bit uncompressed BMP; the image is
-written back in the format it came from (WebP at quality 88, alpha included).
+Supported out of the box: GIF (animated, with timing, loop count and
+transparency), 24/32-bit uncompressed BMP. When built with `libpng`, `libjpeg`
+and optionally `libwebp`: PNG, JPEG and WebP too.
+
+For everything else — MP4, WebM, MKV, MOV, AVI, MPEG, FLV, OGV and other video
+containers, plus APNG, animated WebP (when your ffmpeg build supports it),
+TIFF, TGA, PPM, QOI, AVIF, HEIC, ICO, JPEG 2000, PSD and whatever else your
+ffmpeg decodes — `--fun` calls
+`ffmpeg`/`ffprobe` at runtime. They are looked up on `PATH`, or point
+`DISCO_FFMPEG`/`DISCO_FFPROBE` at them. Video is streamed frame-by-frame, so
+long clips do not need to fit in memory, and audio is copied over untouched.
 
 > [!NOTE]
-> `--fun` is the only part that needs `libpng` and `libjpeg`; without them the
-> rest of the tool still builds and `--fun` reports that it is unavailable.
-> `libwebp` is optional and only adds the WebP path — a build without it refuses
-> WebP files with a clear message instead of failing to compile.
+> `ffmpeg` is a runtime dependency, not a build dependency: the tool still
+> builds and handles GIF/BMP (plus PNG/JPEG/WebP when their libraries are
+> present) without it. A file in a format that needs ffmpeg reports exactly
+> that if ffmpeg is missing. WebP at quality 88, alpha included.
 
 > [!TIP]
 > JPEG comes back at quality 91, so running `--fun` on the same JPEG over and

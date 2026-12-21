@@ -1,4 +1,5 @@
 // corrupt.hpp — file-level discombobulation, reusable.
+// Header kept. Dignity optional.
 #pragma once
 
 #include <cstdint>

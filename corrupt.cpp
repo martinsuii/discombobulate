@@ -17,6 +17,7 @@
 
 namespace fs = std::filesystem;
 
+// Spaces, tabs, newlines, and the vertical tab nobody has seen since 1977.
 static bool is_ws(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
@@ -41,6 +42,8 @@ bool write_file(const fs::path &p, const Bytes &b) {
 }
 
 // -------------------------------------------------------------- header probing
+// Keep enough header for file(1) to nod knowingly, not enough for anything to
+// actually open. It is the digital equivalent of leaving someone their shoes.
 
 struct Probe {
     std::string kind = "unknown";
@@ -204,11 +207,13 @@ static void scramble_binary(Bytes &body, std::mt19937_64 &rng, Stats &st) {
     parts.reserve(chunks.size());
     for (auto &[off, len] : chunks) {
         parts.emplace_back(body.begin() + (std::ptrdiff_t)off, body.begin() + (std::ptrdiff_t)(off + len));
+        // About half the chunks go in backwards, because forward was too predictable.
         if (parts.size() > 1 && (rng() % 2)) {
             std::reverse(parts.back().begin(), parts.back().end());
             st.reversed++;
         }
     }
+    // Shuffle like a deck of cards dropped down the stairs.
     std::shuffle(parts.begin(), parts.end(), rng);
 
     body.clear();
@@ -250,6 +255,7 @@ static void scramble_text(Bytes &body, std::mt19937_64 &rng, Stats &st) {
     }
     if (words.empty()) return;
 
+    // Word salad, but at least the punctuation stays where it was left.
     std::shuffle(words.begin(), words.end(), rng);
 
     for (auto &w : words) {

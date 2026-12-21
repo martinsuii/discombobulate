@@ -4,6 +4,8 @@
 // It insists on a block device (or, with --file, a regular file for testing),
 // refuses anything mounted or held by device-mapper/md, explains in detail what
 // it is about to annihilate, then asks four separate times.
+//
+// TODO: teach it to feel remorse. (Low priority, probably wontfix.)
 
 #include "disk.hpp"
 #include "corrupt.hpp"
@@ -454,6 +456,7 @@ static bool ask_yn(const std::string &prompt) {
     return t == "y" || t == "yes";
 }
 
+// Typing the magic word is a spelling test. Typing "destroy" is a commitment.
 static bool ask_exact(const std::string &prompt, const std::string &want) {
     std::cout << prompt << std::flush;
     std::string line;
@@ -472,6 +475,7 @@ static bool ask_one_of(const std::string &prompt, const std::string &a, const st
 // --------------------------------------------------------------------- wipe
 
 volatile sig_atomic_t g_stop = 0;
+// Ctrl-C: the only mercy this program knows.
 static void on_sigint(int) { g_stop = 1; }
 
 static bool urandom_bytes(uint8_t *buf, size_t n) {
@@ -494,6 +498,8 @@ static bool urandom_bytes(uint8_t *buf, size_t n) {
 // xoshiro256** — /dev/urandom once for the seed, then all the bytes we need
 // in-process. Reading 8 MiB at a time from /dev/urandom per chunk was the
 // first thing to fall over on slow/entropy-poor systems.
+// Think of /dev/urandom as the responsible adult and xoshiro as the toddler
+// with the permanent marker. We only need the adult once.
 struct Xoshiro {
     uint64_t s[4] = {0, 0, 0, 0};
     static uint64_t rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
@@ -970,6 +976,7 @@ int run_diskcombobulate(const std::string &path, const DiskOptions &opt) {
     // Probe O_DIRECT with one aligned 4 KiB write instead of discovering halfway
     // through that the filesystem rejects it. Offset 0 is fair game: it is either
     // about to be wiped or is in the snapshot that gets restored.
+    // Yes, we test whether writing works by writing. Very scientific.
     if (direct && body >= 4096) {
         alignas(4096) uint8_t probe[4096];
         Xoshiro pr;

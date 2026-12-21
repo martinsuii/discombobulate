@@ -1,4 +1,5 @@
 // disk.hpp — diskcombobulate: fsck's villainous twin.
+// There is no undo button. There is barely a cancel button.
 #pragma once
 
 #include <cstdint>

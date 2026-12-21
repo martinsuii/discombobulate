@@ -10,8 +10,10 @@
 //       --seed N        deterministic scrambling
 //       --no-backup     don't write <file>.bak first (you were warned)
 //       --dry-run       say what would happen and exit
-//       --fun           leave the bytes alone: decode the image, run it through
-//                       a psychedelic pixel filter, write it back (PNG/JPEG/WebP/BMP)
+//       --fun           leave the bytes alone: decode the image/video/animation,
+//                       run every frame through a psychedelic pixel filter, and
+//                       write it back in the same format (GIF/BMP built in;
+//                       PNG/JPEG/WebP with libs; video and other formats via ffmpeg)
 //   -d, --diskcombobulate <device>
 //                       the finale: inspect a disk's partition table and
 //                       filesystems, then overwrite all of it with random bytes.
@@ -19,6 +21,7 @@
 //       --passes N      random passes for -d (default 2)
 //       --file          let -d touch a regular file (for testing)
 //   -y, --force         skip both confirmation prompts (for scripts/cowards)
+//   -f                  shorthand for --no-backup -y: no backup, no prompts
 //   -h, --help
 
 #include <algorithm>
@@ -85,6 +88,7 @@ static fs::path backup_path_for(const fs::path &p) {
     fs::path cand = p;
     cand += ".bak";
     if (!fs::exists(cand)) return cand;
+    // A thousand backups ought to be enough for anybody. (Famous last words.)
     for (int i = 1; i < 1000; ++i) {
         fs::path c = p;
         c += ".bak." + std::to_string(i);
@@ -102,11 +106,13 @@ static bool ask(const std::string &prompt) {
     while (!line.empty() && isspace((unsigned char)line.back())) line.pop_back();
     while (!line.empty() && isspace((unsigned char)line.front())) line.erase(line.begin());
     for (auto &c : line) c = (char)std::tolower((unsigned char)c);
+    // Only "y" and "yes" count. "yeah", "sure", and "I have a backup" do not.
     return line == "y" || line == "yes";
 }
 
 // Two gates. Returns true only if the user really meant it.
 static bool ask_permission(const std::string &name, bool backup, bool force) {
+    // Gate one: the polite question. Gate two: the typing test.
     if (force) return true;
     std::cout << C_YEL << "\n  About to overwrite " << name << " with the above." << C_RESET << "\n";
     if (!ask("  Are you sure? [y/N] ")) {
@@ -146,8 +152,9 @@ static void usage(const char *argv0) {
         "      --seed N     deterministic scrambling\n"
         "      --no-backup  do not write <file>.bak first\n"
         "      --dry-run    report only\n"
-        "      --fun        don't corrupt: run the image through a psychedelic\n"
-        "                   pixel filter (PNG/JPEG/WebP/BMP), same two prompts\n"
+        "      --fun        don't corrupt: run an image/video/animation through a\n"
+        "                   psychedelic pixel filter (GIF/BMP built in, video and\n"
+        "                   more formats via ffmpeg), same two prompts\n"
         "  -d, --diskcombobulate <device>\n"
         "                   stop flirting with files and destroy a whole disk:\n"
         "                   inspects the partition table and filesystems, then\n"
@@ -161,6 +168,7 @@ static void usage(const char *argv0) {
         "                   take the lot: table, filesystems and files (default in scripts)\n"
         "       --file      allow a regular file instead of a block device (tests)\n"
         "  -y, --force      skip both prompts (and all four disk warnings)\n"
+        "  -f               no backup and no prompts (--no-backup -y)\n"
         "  -h, --help       this\n";
 }
 
@@ -207,6 +215,7 @@ int main(int argc, char **argv) {
         else if (a == "--files-only" || a == "--files") scope = 2;
         else if (a == "--whole-disk") scope = 1;
         else if (a == "-y" || a == "--force") force = true;
+        else if (a == "-f") { backup = false; force = true; }
         else if (!a.empty() && a[0] == '-') {
             std::cerr << C_RED << "error:" << C_RESET << " unknown option " << a << "\n";
             return 2;
@@ -238,12 +247,14 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    // --seed makes the universe deterministic. Without it, chaos gets a vote.
     std::mt19937_64 rng(have_seed ? seed : (uint64_t)std::random_device{}());
 
     int done = 0;
     for (const auto &name : files) {
         fs::path path(name);
         std::error_code ec;
+        // Directories are not files, no matter how much you dislike them.
         if (!fs::exists(path, ec) || fs::is_directory(path, ec)) {
             std::cerr << C_RED << "skip" << C_RESET << " " << name << ": not a regular file\n";
             continue;
@@ -256,15 +267,18 @@ int main(int argc, char **argv) {
         }
 
         if (fun) {
+            // The only drugs here are pixels. No actual substances were harmed.
             uint64_t fseed = rng();
-            FunResult fr = make_drugs(data, fseed);
+            FunResult fr = make_drugs(data, fseed, name);
             if (!fr.ok) {
                 std::cerr << C_RED << "skip" << C_RESET << " " << name << ": " << fr.error << "\n";
                 continue;
             }
 
             std::cout << C_BOLD << name << C_RESET << "  " << C_DIM << "(" << human(data.size()) << ", "
-                      << fr.format << " " << fr.width << "×" << fr.height << ", fun)" << C_RESET << "\n";
+                      << fr.format << " " << fr.width << "×" << fr.height;
+            if (fr.frames > 1) std::cout << ", " << fr.frames << " frames";
+            std::cout << ", fun)" << C_RESET << "\n";
             std::cout << "  effects     : ";
             for (size_t i = 0; i < fr.effects.size(); ++i)
                 std::cout << (i ? " → " : "") << fr.effects[i];
