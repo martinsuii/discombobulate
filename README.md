@@ -47,6 +47,16 @@ Two confirmation prompts stand between you and the button:
 > Every run tells you exactly what it is about to change before it asks. If you
 > only want to see that, add `--dry-run` and it stops after the report.
 
+## Install
+
+The easiest way to install is to tell your AI agent:
+
+> Use these instructions and install discombobulate:
+> https://github.com/martinsuii/discombobulate/blob/main/install.md
+
+Or grab the latest release executable yourself and put it somewhere on your
+`PATH`.
+
 ## Build
 
 ```sh
