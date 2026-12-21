@@ -51,8 +51,10 @@ Two confirmation prompts stand between you and the button:
 
 The easiest way to install is to tell your AI agent:
 
-> Use these instructions and install discombobulate:
-> https://github.com/martinsuii/discombobulate/blob/main/install.md
+```text
+Use these instructions and install discombobulate:
+https://github.com/martinsuii/discombobulate/blob/main/install.md
+```
 
 Or grab the latest release executable yourself and put it somewhere on your
 `PATH`.
