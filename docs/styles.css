@@ -313,7 +313,8 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 8px;
   color: var(--text-2);
-  font-size: 12px;
+  font-family: var(--sans);
+  font-size: 13px;
   cursor: pointer;
   transition: border-color 140ms var(--ease), background-color 140ms var(--ease),
               color 140ms var(--ease);
@@ -321,6 +322,10 @@ h1 {
 .flag:hover, .mode-pick:hover { border-color: var(--line-strong); color: var(--text); }
 .flag input { margin: 0; width: 13px; height: 13px; accent-color: var(--accent); }
 .flag:has(input:checked) {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.flag:not(:has(input:checked)) {
   border-color: rgba(255, 178, 36, 0.45);
   background: rgba(255, 178, 36, 0.08);
   color: var(--text);
@@ -330,12 +335,15 @@ h1 {
   outline-offset: 2px;
 }
 
+.opt-label { color: var(--muted); }
+
 .mode-pick select {
   appearance: none;
   background: transparent;
   border: none;
   color: var(--text);
-  font-size: 12px;
+  font-family: var(--sans);
+  font-size: 13px;
   padding: 0 2px;
   cursor: pointer;
 }

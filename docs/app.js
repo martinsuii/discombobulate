@@ -332,13 +332,19 @@
     sampleBtn: $('#sampleBtn'),
     panelName: $('#panelName'),
     panelKind: $('#panelKind'),
+    rHeaderLabel: $('#rHeaderLabel'),
+    rBodyLabel: $('#rBodyLabel'),
+    rModeLabel: $('#rModeLabel'),
     rHeader: $('#rHeader'),
     rBody: $('#rBody'),
     rMode: $('#rMode'),
     byteGrid: $('#byteGrid'),
     gridCaption: $('#gridCaption'),
-    optNoHeader: $('#optNoHeader'),
-    optNoBackup: $('#optNoBackup'),
+    fileFun: $('#fileFun'),
+    fileBeforeCanvas: $('#fileBeforeCanvas'),
+    fileAfterCanvas: $('#fileAfterCanvas'),
+    fileFunCaption: $('#fileFunCaption'),
+    optKeepHeader: $('#optKeepHeader'),
     optMode: $('#optMode'),
     actionArea: $('#actionArea'),
     promptArea: $('#promptArea')
@@ -368,10 +374,14 @@
     promptError: ''
   };
 
+  const fileFun = {
+    orig: null, w: 0, h: 0, type: 'image/png', base: '',
+    result: null, url: null, failed: false, busy: false, token: 0
+  };
+
   function readOptions() {
     return {
-      noHeader: els.optNoHeader.checked,
-      noBackup: els.optNoBackup.checked,
+      keepHeader: els.optKeepHeader.checked,
       mode: els.optMode.value
     };
   }
@@ -387,6 +397,43 @@
   }
 
   function kindLabel(kind) { return kind === 'unknown' ? 'opaque' : kind; }
+  function funFormatName(mime) {
+    return mime === 'image/jpeg' ? 'JPEG' : mime === 'image/webp' ? 'WebP' : 'PNG';
+  }
+
+  function showCanvas(canvas, visible) {
+    canvas.hidden = !visible;
+    canvas.parentElement.classList.toggle('has-image', visible);
+  }
+
+  function paintPostcard(canvas) {
+    canvas.width = 720; canvas.height = 480;
+    const x = canvas.getContext('2d');
+    const sky = x.createLinearGradient(0, 0, 0, 480);
+    sky.addColorStop(0, '#1c3a5e');
+    sky.addColorStop(0.65, '#d98a5b');
+    sky.addColorStop(1, '#f2c14e');
+    x.fillStyle = sky;
+    x.fillRect(0, 0, 720, 480);
+    x.fillStyle = '#ffe9a8';
+    x.beginPath(); x.arc(520, 150, 78, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#2b4636';
+    x.beginPath();
+    x.moveTo(0, 380); x.quadraticCurveTo(180, 280, 360, 360);
+    x.quadraticCurveTo(540, 430, 720, 330);
+    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
+    x.fillStyle = '#1e3328';
+    x.beginPath();
+    x.moveTo(0, 430); x.quadraticCurveTo(240, 360, 480, 420);
+    x.quadraticCurveTo(600, 450, 720, 400);
+    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
+    x.fillStyle = '#e8dcc4';
+    x.fillRect(150, 330, 110, 80);
+    x.fillStyle = '#a6432f';
+    x.beginPath(); x.moveTo(135, 330); x.lineTo(205, 280); x.lineTo(275, 330); x.fill();
+    x.fillStyle = '#3a3026';
+    x.fillRect(195, 360, 28, 50);
+  }
 
   function renderDemo() {
     els.panelName.textContent = 'example.png';
@@ -398,16 +445,47 @@
     els.gridCaption.textContent = 'example \u00b7 first 33 bytes locked, the rest shuffled';
   }
 
+  function renderFileFun() {
+    if (fileFun.orig) {
+      if (els.fileBeforeCanvas.width !== fileFun.w || els.fileBeforeCanvas.height !== fileFun.h) {
+        els.fileBeforeCanvas.width = fileFun.w;
+        els.fileBeforeCanvas.height = fileFun.h;
+      }
+      els.fileBeforeCanvas.getContext('2d').putImageData(fileFun.orig, 0, 0);
+      showCanvas(els.fileBeforeCanvas, true);
+    } else {
+      showCanvas(els.fileBeforeCanvas, false);
+    }
+
+    if (fileFun.result) {
+      showCanvas(els.fileAfterCanvas, true);
+      const chain = fileFun.result.chain.map((n) => FX_NAMES[n] || n).join(' \u2192 ');
+      els.fileFunCaption.textContent = 'after \u00b7 ' + chain;
+    } else {
+      showCanvas(els.fileAfterCanvas, false);
+      if (fileFun.failed) els.fileFunCaption.textContent = 'this file could not be decoded as an image';
+      else if (fileFun.orig) els.fileFunCaption.textContent = 'before \u00b7 press Drug it';
+      else els.fileFunCaption.textContent = 'reading the image\u2026';
+    }
+  }
+
   function refreshPreview() {
     const opts = readOptions();
+    const funMode = opts.mode === 'fun';
+    els.optKeepHeader.disabled = funMode;
 
     if (!state.bytes) {
-      if (state.step === 'done' && state.result) {
-        // nothing selected but a result exists (cannot happen, kept for safety)
-      }
+      els.fileFun.hidden = true;
+      els.byteGrid.hidden = false;
+      els.gridCaption.hidden = false;
+      els.rHeaderLabel.textContent = 'Header kept';
+      els.rBodyLabel.textContent = 'Body';
+      els.rModeLabel.textContent = 'Mode';
+      els.rHeader.classList.add('accent');
       renderDemo();
-      els.rHeader.textContent = opts.noHeader ? '0 B' : '33 B';
-      if (opts.noHeader) {
+      if (!opts.keepHeader) {
+        els.rHeader.textContent = '0 B';
+        els.rHeader.classList.remove('accent');
         renderGrid(DEMO, 0);
         els.gridCaption.textContent = 'example \u00b7 whole file scrambled';
       }
@@ -416,22 +494,47 @@
 
     const pr = state.probe;
     const size = state.bytes.length;
-    const header = opts.noHeader ? 0 : Math.min(pr.header, size);
-    const mode = opts.mode === 'auto' ? (pr.text ? 'text' : 'binary') : opts.mode;
 
     els.panelName.textContent = state.file.name;
     els.panelKind.textContent = kindLabel(pr.kind) + ' \u00b7 ' + fmtBytes(size);
+
+    if (funMode) {
+      els.rHeaderLabel.textContent = 'Image';
+      els.rBodyLabel.textContent = 'Size';
+      els.rModeLabel.textContent = 'Mode';
+      els.rHeader.textContent = funFormatName(fileFun.type);
+      els.rBody.textContent = fileFun.w ? (fileFun.w + ' \u00d7 ' + fileFun.h) : '\u2026';
+      els.rMode.textContent = 'fun';
+      els.rHeader.classList.add('accent');
+      els.fileFun.hidden = false;
+      els.byteGrid.hidden = true;
+      els.gridCaption.hidden = true;
+      renderFileFun();
+      return;
+    }
+
+    els.fileFun.hidden = true;
+    els.byteGrid.hidden = false;
+    els.gridCaption.hidden = false;
+    els.rHeaderLabel.textContent = 'Header kept';
+    els.rBodyLabel.textContent = 'Body';
+    els.rModeLabel.textContent = 'Mode';
+
+    const header = opts.keepHeader ? Math.min(pr.header, size) : 0;
+    const mode = opts.mode === 'auto' ? (pr.text ? 'text' : 'binary') : opts.mode;
+
     els.rHeader.textContent = header + ' B';
     els.rBody.textContent = fmtBytes(size - header);
     els.rMode.textContent = mode;
+    els.rHeader.classList.toggle('accent', header > 0);
 
     if (state.step === 'done' && state.result) {
       const st = state.result.stats;
-      const after = state.result.bytes;
-      renderGrid(after, st.header);
+      renderGrid(state.result.bytes, st.header);
       els.rHeader.textContent = st.header + ' B';
       els.rBody.textContent = fmtBytes(st.size - st.header);
       els.rMode.textContent = st.mode;
+      els.rHeader.classList.toggle('accent', st.header > 0);
       const changed = st.mode === 'text'
         ? st.words + ' words shuffled, ' + st.touched + ' letter swaps'
         : st.chunks + ' chunks shuffled, ' + st.reversed + ' reversed, ' + st.touched + ' bytes mangled';
@@ -453,8 +556,43 @@
       const btn = el('button', 'btn btn-primary', 'Discombobulate');
       btn.type = 'button';
       btn.disabled = true;
-      els.actionArea.append(btn, el('span', 'action-hint mono', 'Choose a file to begin'));
+      els.actionArea.append(btn, el('span', 'action-hint', 'Choose a file to begin'));
       els.promptArea.hidden = true;
+      return;
+    }
+
+    if (opts.mode === 'fun') {
+      els.promptArea.hidden = true;
+      if (fileFun.failed) {
+        const btn = el('button', 'btn btn-primary', 'Drug it');
+        btn.type = 'button';
+        btn.disabled = true;
+        els.actionArea.append(btn, el('span', 'action-hint', 'Not a decodable image'));
+        return;
+      }
+      if (!fileFun.orig) {
+        const btn = el('button', 'btn btn-primary', 'Drug it');
+        btn.type = 'button';
+        btn.disabled = true;
+        els.actionArea.append(btn, el('span', 'action-hint', 'Reading image\u2026'));
+        return;
+      }
+      if (fileFun.result) {
+        const dl = el('a', 'btn btn-primary', 'Download drugged image');
+        dl.href = fileFun.result.url;
+        dl.download = fileFun.base + '.fun.' + fileFun.result.ext;
+        const again = el('button', 'btn btn-secondary', 'Again');
+        again.type = 'button';
+        again.disabled = fileFun.busy;
+        again.addEventListener('click', runFileFun);
+        els.actionArea.append(dl, again);
+      } else {
+        const btn = el('button', 'btn btn-primary', fileFun.busy ? 'Working\u2026' : 'Drug it');
+        btn.type = 'button';
+        btn.disabled = fileFun.busy;
+        btn.addEventListener('click', runFileFun);
+        els.actionArea.append(btn);
+      }
       return;
     }
 
@@ -474,7 +612,7 @@
     if (state.step === 'confirm1') {
       els.promptArea.hidden = false;
       els.promptArea.append(el('p', 'prompt-line',
-        'About to overwrite "' + state.file.name + '" with the above.'));
+        'About to discombobulate "' + state.file.name + '" with the above.'));
       const row = el('div', 'prompt-row');
       const yes = el('button', 'btn btn-primary', 'y \u2014 do it');
       yes.type = 'button';
@@ -489,12 +627,9 @@
 
     if (state.step === 'confirm2') {
       els.promptArea.hidden = false;
-      const word = opts.noBackup ? 'destroy' : 'yes';
-      const sub = opts.noBackup
-        ? 'No backup. None. Gone. Type '
-        : 'A backup would be written next to it. Type ';
-      const p = el('p', 'prompt-line', sub + word + ' to proceed:');
-      els.promptArea.append(p);
+      els.promptArea.append(el('p', 'prompt-line',
+        'The result is a new download; your original stays put. Type yes to proceed:'));
+      const word = 'yes';
 
       const row = el('div', 'prompt-row');
       const input = el('input', 'prompt-input mono');
@@ -565,7 +700,10 @@
   function runFileCorruption() {
     const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) || 1;
     const opts = readOptions();
-    const res = corruptData(state.bytes, opts, seed);
+    const res = corruptData(state.bytes, {
+      noHeader: !opts.keepHeader,
+      mode: opts.mode === 'fun' ? 'auto' : opts.mode
+    }, seed);
     if (state.result && state.result.url) URL.revokeObjectURL(state.result.url);
     const blob = new Blob([res.bytes], { type: 'application/octet-stream' });
     state.result = { ...res, blob, url: URL.createObjectURL(blob) };
@@ -574,8 +712,54 @@
     renderAll();
   }
 
+  function runFileFun() {
+    if (!fileFun.orig || fileFun.busy) return;
+    fileFun.busy = true;
+    renderAction();
+    requestAnimationFrame(() => setTimeout(() => {
+      try {
+        const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) || 1;
+        const { img, chain } = drugPixels(fileFun.orig, fileFun.w, fileFun.h, seed);
+        els.fileAfterCanvas.width = fileFun.w;
+        els.fileAfterCanvas.height = fileFun.h;
+        els.fileAfterCanvas.getContext('2d').putImageData(img, 0, 0);
+        showCanvas(els.fileAfterCanvas, true);
+
+        const mime = fileFun.type;
+        const quality = mime === 'image/jpeg' ? 0.91 : 0.88;
+        const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png';
+        els.fileAfterCanvas.toBlob((blob) => {
+          if (!blob) { fileFun.busy = false; renderAll(); return; }
+          if (fileFun.url) URL.revokeObjectURL(fileFun.url);
+          fileFun.url = URL.createObjectURL(blob);
+          fileFun.result = { blob, url: fileFun.url, chain, seed, ext };
+          fileFun.busy = false;
+          renderAll();
+        }, mime, quality);
+      } catch (e) {
+        fileFun.busy = false;
+        fileFun.failed = true;
+        renderAll();
+      }
+    }, 20));
+  }
+
+  function resetFileFun() {
+    fileFun.token++;
+    if (fileFun.url) URL.revokeObjectURL(fileFun.url);
+    fileFun.orig = null;
+    fileFun.w = 0; fileFun.h = 0;
+    fileFun.type = 'image/png';
+    fileFun.base = '';
+    fileFun.result = null;
+    fileFun.url = null;
+    fileFun.failed = false;
+    fileFun.busy = false;
+  }
+
   function resetFileMode() {
     if (state.result && state.result.url) URL.revokeObjectURL(state.result.url);
+    resetFileFun();
     state.file = null;
     state.bytes = null;
     state.probe = null;
@@ -584,6 +768,47 @@
     state.spared = false;
     state.promptError = '';
     els.fileInput.value = '';
+    syncModeOptions();
+    renderAll();
+  }
+
+  function isImageState() {
+    if (!state.file || !state.probe) return false;
+    if (state.file.type && state.file.type.startsWith('image/')) return true;
+    return ['PNG', 'JPEG', 'WebP', 'BMP', 'GIF'].includes(state.probe.kind);
+  }
+
+  function syncModeOptions() {
+    const sel = els.optMode;
+    const existing = sel.querySelector('option[value="fun"]');
+    const shouldHave = isImageState();
+    if (shouldHave && !existing) {
+      const opt = el('option', null, 'Drug pixels');
+      opt.value = 'fun';
+      sel.append(opt);
+    } else if (!shouldHave && existing) {
+      if (sel.value === 'fun') sel.value = 'auto';
+      existing.remove();
+    }
+  }
+
+  async function ensureFileFunDecoded() {
+    if (fileFun.orig || !state.file) return;
+    const token = ++fileFun.token;
+    fileFun.failed = false;
+    renderAll();
+    let dec = null;
+    try { dec = await decodeImageFile(state.file); } catch (e) { dec = null; }
+    if (token !== fileFun.token) return;
+    if (!dec) {
+      fileFun.failed = true;
+      renderAll();
+      return;
+    }
+    fileFun.orig = dec.data;
+    fileFun.w = dec.w; fileFun.h = dec.h;
+    fileFun.type = ['image/png', 'image/jpeg', 'image/webp'].includes(state.file.type) ? state.file.type : 'image/png';
+    fileFun.base = state.file.name.replace(/\.[^.]+$/, '') || 'image';
     renderAll();
   }
 
@@ -592,6 +817,7 @@
     let buf;
     try { buf = await file.arrayBuffer(); } catch (e) { return; }
     if (state.result && state.result.url) URL.revokeObjectURL(state.result.url);
+    resetFileFun();
     state.file = file;
     state.bytes = new Uint8Array(buf);
     state.probe = probe(state.bytes);
@@ -599,7 +825,9 @@
     state.step = 'report';
     state.spared = false;
     state.promptError = '';
+    syncModeOptions();
     renderAll();
+    if (els.optMode.value === 'fun') ensureFileFunDecoded();
   }
 
   function wireDropzone(zone, input, onFile) {
@@ -626,64 +854,36 @@
   }
 
   wireDropzone(els.dropzone, els.fileInput, loadFile);
-  [els.optNoHeader, els.optNoBackup, els.optMode].forEach((c) => c.addEventListener('change', () => {
-    if (state.step === 'done') {
-      // changing options after a run puts you back at the preview
-      if (state.result && state.result.url) URL.revokeObjectURL(state.result.url);
+
+  [els.optKeepHeader, els.optMode].forEach((c) => c.addEventListener('change', () => {
+    const mode = readOptions().mode;
+    if (mode === 'fun') {
+      state.step = 'report';
+      state.promptError = '';
+      if (state.result && state.result.url) { URL.revokeObjectURL(state.result.url); state.result = null; }
+      renderAll();
+      ensureFileFunDecoded();
+      return;
+    }
+    if (state.step === 'done' && state.result) {
+      if (state.result.url) URL.revokeObjectURL(state.result.url);
       state.result = null;
       state.step = 'report';
     }
-    if (state.step === 'confirm2') state.step = 'report';
+    if (state.step === 'confirm1' || state.step === 'confirm2') state.step = 'report';
     state.promptError = '';
     renderAll();
   }));
 
   els.sampleBtn.addEventListener('click', async () => {
-    const sample = makeSampleFile();
-    await loadFile(sample);
+    await loadFile(await makeSampleFile());
   });
 
-  function makeSampleFile() {
+  async function makeSampleFile() {
     const canvas = document.createElement('canvas');
-    canvas.width = 720; canvas.height = 480;
-    const x = canvas.getContext('2d');
-    const sky = x.createLinearGradient(0, 0, 0, 480);
-    sky.addColorStop(0, '#1c3a5e');
-    sky.addColorStop(0.65, '#d98a5b');
-    sky.addColorStop(1, '#f2c14e');
-    x.fillStyle = sky;
-    x.fillRect(0, 0, 720, 480);
-    x.fillStyle = '#ffe9a8';
-    x.beginPath(); x.arc(520, 150, 78, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#2b4636';
-    x.beginPath();
-    x.moveTo(0, 380); x.quadraticCurveTo(180, 280, 360, 360);
-    x.quadraticCurveTo(540, 430, 720, 330);
-    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
-    x.fillStyle = '#1e3328';
-    x.beginPath();
-    x.moveTo(0, 430); x.quadraticCurveTo(240, 360, 480, 420);
-    x.quadraticCurveTo(600, 450, 720, 400);
-    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
-    x.fillStyle = '#e8dcc4';
-    x.fillRect(150, 330, 110, 80);
-    x.fillStyle = '#a6432f';
-    x.beginPath(); x.moveTo(135, 330); x.lineTo(205, 280); x.lineTo(275, 330); x.fill();
-    x.fillStyle = '#3a3026';
-    x.fillRect(195, 360, 28, 50);
-
-    const bytes = [
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-      0x00, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x30,
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x57, 0x02, 0xF9, 0x87
-    ];
-    const body = new Uint8Array(223);
-    const r = makeRng(0xC0FFEE);
-    for (let i = 0; i < body.length; i++) body[i] = Math.floor(r() * 256);
-    const all = new Uint8Array(bytes.length + body.length);
-    all.set(bytes, 0); all.set(body, bytes.length);
-    return new File([all], 'sample.png', { type: 'image/png' });
+    paintPostcard(canvas);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    return new File([blob], 'sample-postcard.png', { type: 'image/png' });
   }
 
   /* ================================================================ fun mode */
@@ -699,13 +899,11 @@
     meta: $('#funMeta'),
     before: $('#beforeCanvas'),
     after: $('#afterCanvas'),
-    beforeEmpty: $('#beforeEmpty'),
-    afterEmpty: $('#afterEmpty'),
     list: $('#fxList')
   };
 
   const fun = {
-    orig: null, w: 0, h: 0, type: 'image/png', base: 'image', busy: false
+    orig: null, w: 0, h: 0, type: 'image/png', base: 'image', busy: false, url: null
   };
 
   const FX_NAMES = {
@@ -994,41 +1192,61 @@
     });
   }
 
-  function showCanvas(canvas, visible) {
-    canvas.hidden = !visible;
-    canvas.parentElement.classList.toggle('has-image', visible);
-  }
-
-  async function loadImageFile(file) {
-    if (!file || !file.type.startsWith('image/')) return;
-    let bmp;
-    try {
-      bmp = await createImageBitmap(file);
-    } catch (e) {
-      return;
-    }
+  async function decodeImageFile(file) {
+    const bmp = await createImageBitmap(file);
     const MAX = 1280;
     const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
     const w = Math.max(1, Math.round(bmp.width * scale));
     const h = Math.max(1, Math.round(bmp.height * scale));
-
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, 0, 0, w, h);
     if (bmp.close) bmp.close();
+    return { data: ctx.getImageData(0, 0, w, h), w, h };
+  }
 
-    fun.orig = ctx.getImageData(0, 0, w, h);
-    fun.w = w; fun.h = h;
+  function drugPixels(orig, w, h, seed) {
+    const rng = makeRng(seed);
+    let img = new ImageData(new Uint8ClampedArray(orig.data), w, h);
+    const chain = [];
+
+    const warpName = WARPS[Math.floor(rng() * WARPS.length)];
+    const colorName = COLORS[Math.floor(rng() * COLORS.length)];
+    img = FX[warpName](img, rng, 1); chain.push(warpName);
+    img = FX[colorName](img, rng, 1); chain.push(colorName);
+
+    const extra = 1 + Math.floor(rng() * 3);
+    for (let i = 0; i < extra; i++) {
+      const useWarp = rng() < 0.35;
+      const list = useWarp ? WARPS : COLORS;
+      const name = list[Math.floor(rng() * list.length)];
+      img = FX[name](img, rng, 0.55);
+      chain.push(name);
+    }
+    img = FX.saturation(img, rng);
+    chain.push('saturation');
+    return { img, chain, seed };
+  }
+
+  async function loadImageFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    let dec;
+    try { dec = await decodeImageFile(file); } catch (e) { return; }
+
+    fun.orig = dec.data;
+    fun.w = dec.w; fun.h = dec.h;
     fun.type = ['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ? file.type : 'image/png';
     fun.base = file.name.replace(/\.[^.]+$/, '') || 'image';
 
-    fx.before.width = w; fx.before.height = h;
+    fx.before.width = dec.w;
+    fx.before.height = dec.h;
     fx.before.getContext('2d').putImageData(fun.orig, 0, 0);
     showCanvas(fx.before, true);
 
-    fx.after.width = w; fx.after.height = h;
-    fx.after.getContext('2d').clearRect(0, 0, w, h);
+    fx.after.width = dec.w;
+    fx.after.height = dec.h;
+    fx.after.getContext('2d').clearRect(0, 0, dec.w, dec.h);
     showCanvas(fx.after, false);
 
     if (fun.url) { URL.revokeObjectURL(fun.url); fun.url = null; }
@@ -1036,8 +1254,7 @@
     fx.run.disabled = false;
     fx.run.textContent = 'Drug it';
     fx.name.textContent = file.name;
-    const fmtName = fun.type === 'image/jpeg' ? 'JPEG' : fun.type === 'image/webp' ? 'WebP' : 'PNG';
-    fx.meta.textContent = fmtName + ' \u00b7 ' + w + ' \u00d7 ' + h;
+    fx.meta.textContent = funFormatName(fun.type) + ' \u00b7 ' + dec.w + ' \u00d7 ' + dec.h;
     renderFxList(null);
   }
 
@@ -1050,28 +1267,11 @@
     requestAnimationFrame(() => setTimeout(() => {
       try {
         const seed = (crypto.getRandomValues(new Uint32Array(1))[0]) || 1;
-        const rng = makeRng(seed);
-        let img = new ImageData(new Uint8ClampedArray(fun.orig.data), fun.w, fun.h);
-        const chain = [];
+        const { img, chain } = drugPixels(fun.orig, fun.w, fun.h, seed);
 
-        const warpName = WARPS[Math.floor(rng() * WARPS.length)];
-        const colorName = COLORS[Math.floor(rng() * COLORS.length)];
-        img = FX[warpName](img, rng, 1); chain.push(warpName);
-        img = FX[colorName](img, rng, 1); chain.push(colorName);
-
-        const extra = 1 + Math.floor(rng() * 3);
-        for (let i = 0; i < extra; i++) {
-          const useWarp = rng() < 0.35;
-          const list = useWarp ? WARPS : COLORS;
-          const name = list[Math.floor(rng() * list.length)];
-          img = FX[name](img, rng, 0.55);
-          chain.push(name);
-        }
-        img = FX.saturation(img, rng);
-        chain.push('saturation');
-
-        const actx = fx.after.getContext('2d');
-        actx.putImageData(img, 0, 0);
+        fx.after.width = fun.w;
+        fx.after.height = fun.h;
+        fx.after.getContext('2d').putImageData(img, 0, 0);
         showCanvas(fx.after, true);
         renderFxList(chain);
 
@@ -1105,29 +1305,7 @@
 
   fx.sample.addEventListener('click', async () => {
     const canvas = document.createElement('canvas');
-    canvas.width = 720; canvas.height = 480;
-    const x = canvas.getContext('2d');
-    const sky = x.createLinearGradient(0, 0, 0, 480);
-    sky.addColorStop(0, '#1c3a5e');
-    sky.addColorStop(0.65, '#d98a5b');
-    sky.addColorStop(1, '#f2c14e');
-    x.fillStyle = sky; x.fillRect(0, 0, 720, 480);
-    x.fillStyle = '#ffe9a8';
-    x.beginPath(); x.arc(520, 150, 78, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#2b4636';
-    x.beginPath();
-    x.moveTo(0, 380); x.quadraticCurveTo(180, 280, 360, 360);
-    x.quadraticCurveTo(540, 430, 720, 330);
-    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
-    x.fillStyle = '#1e3328';
-    x.beginPath();
-    x.moveTo(0, 430); x.quadraticCurveTo(240, 360, 480, 420);
-    x.quadraticCurveTo(600, 450, 720, 400);
-    x.lineTo(720, 480); x.lineTo(0, 480); x.fill();
-    x.fillStyle = '#e8dcc4'; x.fillRect(150, 330, 110, 80);
-    x.fillStyle = '#a6432f';
-    x.beginPath(); x.moveTo(135, 330); x.lineTo(205, 280); x.lineTo(275, 330); x.fill();
-    x.fillStyle = '#3a3026'; x.fillRect(195, 360, 28, 50);
+    paintPostcard(canvas);
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
     const file = new File([blob], 'sample-postcard.png', { type: 'image/png' });
     await loadImageFile(file);

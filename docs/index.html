@@ -63,25 +63,39 @@
       </div>
 
       <dl class="report">
-        <div><dt>Header kept</dt><dd class="mono accent" id="rHeader">33 B</dd></div>
-        <div><dt>Body</dt><dd class="mono" id="rBody">223 B</dd></div>
-        <div><dt>Mode</dt><dd class="mono" id="rMode">binary</dd></div>
+        <div><dt id="rHeaderLabel">Header kept</dt><dd class="mono accent" id="rHeader">33 B</dd></div>
+        <div><dt id="rBodyLabel">Body</dt><dd class="mono" id="rBody">223 B</dd></div>
+        <div><dt id="rModeLabel">Mode</dt><dd class="mono" id="rMode">binary</dd></div>
       </dl>
 
       <div class="grid-wrap">
         <div class="bytegrid mono" id="byteGrid" aria-hidden="true"></div>
         <div class="grid-caption mono" id="gridCaption">example &middot; first 33 bytes locked, the rest shuffled</div>
+        <div class="file-fun" id="fileFun" hidden>
+          <div class="canvases">
+            <figure class="canvas-card">
+              <div class="canvas-empty mono" id="fileBeforeEmpty">no image</div>
+              <canvas id="fileBeforeCanvas" hidden></canvas>
+              <figcaption class="mono">before</figcaption>
+            </figure>
+            <figure class="canvas-card">
+              <div class="canvas-empty mono" id="fileAfterEmpty">not run yet</div>
+              <canvas id="fileAfterCanvas" hidden></canvas>
+              <figcaption class="mono">after</figcaption>
+            </figure>
+          </div>
+          <div class="grid-caption mono" id="fileFunCaption"></div>
+        </div>
       </div>
 
       <div class="options" role="group" aria-label="Options">
-        <label class="flag"><input type="checkbox" id="optNoHeader"><span class="mono">--no-header</span></label>
-        <label class="flag"><input type="checkbox" id="optNoBackup"><span class="mono">--no-backup</span></label>
+        <label class="flag"><input type="checkbox" id="optKeepHeader" checked><span>Keep header</span></label>
         <label class="mode-pick">
-          <span class="mono muted">--mode</span>
-          <select id="optMode" class="mono" aria-label="Mode">
-            <option value="auto">auto</option>
-            <option value="text">text</option>
-            <option value="binary">binary</option>
+          <span class="opt-label">Mode</span>
+          <select id="optMode" aria-label="Mode">
+            <option value="auto">Auto</option>
+            <option value="text">Text</option>
+            <option value="binary">Binary</option>
           </select>
         </label>
       </div>
