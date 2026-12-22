@@ -11,6 +11,11 @@
 A small C++17 tool with one job: keep a file's header intact and thoroughly
 discombobulate everything after it.
 
+> [!TIP]
+> Try it in the browser without installing anything:
+> [martinsuii.github.io/discombobulate](https://martinsuii.github.io/discombobulate/)
+> — file mode and `--fun` run locally in the tab; disk mode stays on the CLI.
+
 ## Disclaimer
 
 > [!CAUTION]
