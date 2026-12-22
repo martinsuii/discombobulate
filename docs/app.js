@@ -368,10 +368,8 @@
     file: null,
     bytes: null,
     probe: null,
-    step: 'idle', // idle | report | confirm1 | confirm2 | done
-    result: null,
-    spared: false,
-    promptError: ''
+    step: 'idle', // idle | report | done
+    result: null
   };
 
   const fileFun = {
@@ -600,71 +598,8 @@
       els.promptArea.hidden = true;
       const btn = el('button', 'btn btn-primary', 'Discombobulate');
       btn.type = 'button';
-      btn.addEventListener('click', () => { state.step = 'confirm1'; state.spared = false; renderAll(); });
+      btn.addEventListener('click', runFileCorruption);
       els.actionArea.append(btn);
-      if (state.spared) {
-        els.promptArea.hidden = false;
-        els.promptArea.append(el('p', 'prompt-line', 'Fine, spared. The file is untouched.'));
-      }
-      return;
-    }
-
-    if (state.step === 'confirm1') {
-      els.promptArea.hidden = false;
-      els.promptArea.append(el('p', 'prompt-line',
-        'About to discombobulate "' + state.file.name + '" with the above.'));
-      const row = el('div', 'prompt-row');
-      const yes = el('button', 'btn btn-primary', 'y \u2014 do it');
-      yes.type = 'button';
-      yes.addEventListener('click', () => { state.step = 'confirm2'; state.promptError = ''; renderAll(); });
-      const no = el('button', 'btn btn-secondary', 'N \u2014 spare it');
-      no.type = 'button';
-      no.addEventListener('click', () => { state.step = 'report'; state.spared = true; renderAll(); });
-      row.append(yes, no);
-      els.promptArea.append(row);
-      return;
-    }
-
-    if (state.step === 'confirm2') {
-      els.promptArea.hidden = false;
-      els.promptArea.append(el('p', 'prompt-line',
-        'The result is a new download; your original stays put. Type yes to proceed:'));
-      const word = 'yes';
-
-      const row = el('div', 'prompt-row');
-      const input = el('input', 'prompt-input mono');
-      input.type = 'text';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.placeholder = word;
-      input.setAttribute('aria-label', 'Type ' + word + ' to proceed');
-      const confirm = el('button', 'btn btn-primary', 'Confirm');
-      confirm.type = 'button';
-      const cancel = el('button', 'btn btn-secondary', 'Cancel');
-      cancel.type = 'button';
-      cancel.addEventListener('click', () => { state.step = 'report'; renderAll(); });
-
-      const err = el('p', 'prompt-error');
-      err.hidden = !state.promptError;
-      err.textContent = state.promptError;
-
-      const submit = () => {
-        const value = input.value.trim().toLowerCase();
-        if (value === word) {
-          runFileCorruption();
-        } else {
-          state.promptError = 'Nope. Type ' + word + ' exactly.';
-          err.hidden = false;
-          err.textContent = state.promptError;
-          input.focus();
-        }
-      };
-      confirm.addEventListener('click', submit);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-
-      row.append(input, confirm, cancel);
-      els.promptArea.append(row, err);
-      input.focus();
       return;
     }
 
@@ -708,7 +643,6 @@
     const blob = new Blob([res.bytes], { type: 'application/octet-stream' });
     state.result = { ...res, blob, url: URL.createObjectURL(blob) };
     state.step = 'done';
-    state.promptError = '';
     renderAll();
   }
 
@@ -765,8 +699,6 @@
     state.probe = null;
     state.result = null;
     state.step = 'idle';
-    state.spared = false;
-    state.promptError = '';
     els.fileInput.value = '';
     syncModeOptions();
     renderAll();
@@ -823,8 +755,6 @@
     state.probe = probe(state.bytes);
     state.result = null;
     state.step = 'report';
-    state.spared = false;
-    state.promptError = '';
     syncModeOptions();
     renderAll();
     if (els.optMode.value === 'fun') ensureFileFunDecoded();
@@ -859,7 +789,6 @@
     const mode = readOptions().mode;
     if (mode === 'fun') {
       state.step = 'report';
-      state.promptError = '';
       if (state.result && state.result.url) { URL.revokeObjectURL(state.result.url); state.result = null; }
       renderAll();
       ensureFileFunDecoded();
@@ -870,8 +799,6 @@
       state.result = null;
       state.step = 'report';
     }
-    if (state.step === 'confirm1' || state.step === 'confirm2') state.step = 'report';
-    state.promptError = '';
     renderAll();
   }));
 
